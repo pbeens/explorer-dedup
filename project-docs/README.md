@@ -1,6 +1,6 @@
 # project-docs/
 
-Internal project documentation, specifications, testing plans, and release/maintenance notes for `explorer-dedup`.
+Internal project documentation, specifications, testing plans, and release/maintenance notes for `explorer-dedupe`.
 
 > Note: Public GitHub Pages website output will live in `../docs/` (generated from `../site/`) once website work begins. Do not mix internal project docs into `docs/`.
 

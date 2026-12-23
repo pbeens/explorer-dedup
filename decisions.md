@@ -1,4 +1,4 @@
-# Decisions — explorer-dedup
+# Decisions — explorer-dedupe
 
 Curated, dated record of consequential architectural, tooling, and workflow decisions.
 
@@ -17,9 +17,23 @@ Curated, dated record of consequential architectural, tooling, and workflow deci
 
 ---
 
-## 2026-12-23 — Defer Language and Framework Selection Until After API Investigation
+## 2026-12-23 — Rename Project to `explorer-dedupe` and Track Versions in `CHANGELOG.md` + `releases/`
 
-- **Decision:** Do not commit to a programming language, runtime, or GUI/tray framework until the Milestone 0.1 Windows API and architecture investigation is completed.
+- **Decision:** Rename the project, crate, binary, window/mutex/registry identifiers, and assets to `explorer-dedupe`, maintain version history in root `CHANGELOG.md` (Keep a Changelog / SemVer), and store versioned standalone release binaries in `releases/<version>/` starting with `0.1.0`.
+- **Context:** User prefers the spelling `explorer-dedupe` (and will rename the GitHub repository and local folder to match) and wants structured versioned releases starting at `0.1.0`.
+- **Alternatives Considered:** Keeping `explorer-dedup`; publishing binaries only via GitHub Releases without a local `releases/` folder.
+- **Revisit Conditions:** Revisit storing binaries directly in Git under `releases/` if binary sizes grow significantly or if automated GitHub Releases fully replace local release snapshots.
+
+## 2026-12-23 — Use Rust (`windows-rs`) and Event-Driven Post-Creation Resolution
+
+- **Decision:** Build `explorer-dedupe` in **Rust** using Microsoft's official `windows` (`windows-rs`) crate, using an out-of-process, event-driven **post-creation detection & resolution** architecture. Deduplicate automatically when new File Explorer windows open, and also provide an on-demand "Remove duplicate windows" action (CLI in PoC, system tray menu item in Milestone 0.4).
+- **Context:** The Milestone 0.1 investigation (`research/windows-11-explorer-apis.md` and `research/architecture-and-language-comparison.md`) confirmed that universal pre-creation interception is not achievable without Explorer DLL injection or fragile registry overrides. Rust (`rustc 1.99.1` already installed locally) delivers a small single-file `.exe`, minimal RAM footprint, RAII safety for COM/Win32 handles and `AttachThreadInput`, and built-in `cargo test`.
+- **Alternatives Considered:** C++20 (MSVC + WIL) — runner-up with slightly smaller binary but heavier build/test wiring; C#/.NET 8 — higher runtime/memory overhead or Native AOT COM interop friction; registry verb hijacking — misses `Win+E`, taskbar, and `SHOpenFolderAndSelectItems`.
+- **Revisit Conditions:** Revisit if a required Windows 11 Shell/UIA COM API proves impractical in `windows-rs`, or if users request automatic deduplication during in-window navigation (planned as an optional setting in Milestone 0.6).
+
+## 2026-12-23 — Defer Language and Framework Selection Until After API Investigation *(Superseded)*
+
+- **Decision:** *(Superseded by the Rust / `windows-rs` decision above.)* Do not commit to a programming language, runtime, or GUI/tray framework until the Milestone 0.1 Windows API and architecture investigation is completed.
 - **Context:** The utility must run unobtrusively on Windows 11 with native APIs, minimal dependencies, no Explorer code injection, and low CPU/memory overhead. API ergonomics (COM `IShellWindows`, `SetWinEventHook`, UI Automation) and packaging constraints should drive the language choice rather than guessing up front.
 - **Alternatives Considered:** Picking C++, Rust, or C#/.NET immediately during project initialization.
 - **Revisit Conditions:** Revisit and supersede with a concrete language decision once `research/` documents the API findings and trade-offs.

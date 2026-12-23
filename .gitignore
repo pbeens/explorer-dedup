@@ -1,3 +1,6 @@
+# Rust / Cargo build artifacts
+/target/
+
 # OS and editor artifacts
 .DS_Store
 Thumbs.db

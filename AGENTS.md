@@ -1,8 +1,8 @@
-# AGENTS.md — explorer-dedup
+# AGENTS.md — explorer-dedupe
 
 ## Purpose
 
-`explorer-dedup` is a lightweight Windows 11 background utility that prevents multiple File Explorer windows from displaying the same folder. When a duplicate folder window is opened, the utility activates the existing window (restoring it if minimized) and prevents or safely closes the redundant window.
+`explorer-dedupe` is a lightweight Windows 11 background utility that prevents multiple File Explorer windows from displaying the same folder. When a duplicate folder window is opened, the utility activates the existing window (restoring it if minimized) and prevents or safely closes the redundant window.
 
 ## Scope & Core Principles
 
@@ -27,17 +27,20 @@
 
 - `README.md` — Project overview and entrypoint.
 - `AGENTS.md` — Durable instructions and conventions (this file).
+- `CHANGELOG.md` — Versioned release history (Keep a Changelog / SemVer).
 - `DESIGN.md` — Website design standard (Peter Beens Website Standard) for the GitHub Pages site.
 - `tasks.md` — Active tasks, current plan, open questions, and recent handoff notes.
 - `decisions.md` — Dated rationale for consequential architectural, tooling, and workflow decisions.
 - `prompts.md` — Reverse-chronological log of program-related user prompts.
 - `research/` — Technical investigations, API notes, and architecture comparisons (indexed by `research/README.md`).
 - `project-docs/` — Internal project documentation, specs, and testing/release notes (indexed by `project-docs/README.md`).
+- `src/` — Rust application source code (indexed by `src/README.md`).
+- `assets/` — Application icons and visual assets (indexed by `assets/README.md`).
+- `releases/` — Versioned standalone release executables and checksums (indexed by `releases/README.md`).
 
 ### Deferred Folders (Create Only When Needed)
 
-- `src/` — Application source code (create after language/framework selection).
-- `tests/` — Automated and reproducible test suites.
+- `tests/` — Integration test suites (unit tests currently live alongside `src/`).
 - `site/` — Editable source files for the GitHub Pages website.
 - `docs/` — **Generated** GitHub Pages output only; never edit files in `docs/` by hand.
 - `scripts/` — Shared project utilities (build, test, packaging, site publish) not tied to a single skill.

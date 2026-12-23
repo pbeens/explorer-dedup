@@ -1,6 +1,6 @@
 # research/
 
-Technical investigations, Windows API notes, architecture comparisons, and feasibility findings for `explorer-dedup`.
+Technical investigations, Windows API notes, architecture comparisons, and feasibility findings for `explorer-dedupe`.
 
 ## What Belongs Here
 
