@@ -1,0 +1,14 @@
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Temporary and log files
+*.tmp
+*.log
+*.bak
