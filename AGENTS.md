@@ -36,14 +36,14 @@
 - `project-docs/` — Internal project documentation, specs, and testing/release notes (indexed by `project-docs/README.md`).
 - `src/` — Rust application source code (indexed by `src/README.md`).
 - `assets/` — Application icons and visual assets (indexed by `assets/README.md`).
-- `releases/` — Versioned standalone release executables and checksums (indexed by `releases/README.md`).
+- `installer/` — Per-user Windows 11 Inno Setup packaging script (indexed by `installer/README.md`).
+- `releases/` — Versioned Windows 11 Setup installers and checksums (indexed by `releases/README.md`).
+- `docs/` — Editable GitHub Pages website source and output (indexed by `docs/README.md`, served directly from `main` / `/docs`).
 
 ### Deferred Folders (Create Only When Needed)
 
 - `tests/` — Integration test suites (unit tests currently live alongside `src/`).
-- `site/` — Editable source files for the GitHub Pages website.
-- `docs/` — **Generated** GitHub Pages output only; never edit files in `docs/` by hand.
-- `scripts/` — Shared project utilities (build, test, packaging, site publish) not tied to a single skill.
+- `scripts/` — Shared project utilities (build, test, packaging) not tied to a single skill.
 - `skills/` — Reusable project-specific agent workflows (`SKILL.md`).
 - `build/` or `dist/` — Compiled binaries, packaged executables, and installers.
 
@@ -68,7 +68,7 @@
 ### Website & Design Rules
 
 - Before changing any website UI, read `DESIGN.md` (and `DESIGN.local.md` if present).
-- Keep website source files in `site/` and publish generated output to `docs/`. Never edit `docs/` by hand.
+- Edit the plain HTML/CSS/JS GitHub Pages site directly in `docs/`. (Only re-introduce a separate source folder if the site migrates to a static-site generator like Quarto.)
 
 ### Organization, Naming & Documentation
 

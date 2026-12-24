@@ -1,14 +1,49 @@
-# explorer-dedup
+# explorer-dedupe
 
-A lightweight Windows 11 background utility that prevents multiple File Explorer windows from displaying the same folder.
+A lightweight Windows 11 background utility that prevents duplicate File Explorer windows and tabs from displaying the same folder — plus quick tools to arrange windows side by side, combine open windows into tabs, and search open folders.
 
-When you open a folder that is already displayed in an existing File Explorer window, `explorer-dedup` activates that window (restoring it if minimized) and prevents or safely closes the redundant window.
+When you open a folder that is already displayed in an existing File Explorer window or tab, `explorer-dedupe` activates that window (restoring it if minimized and switching directly to the matching tab) and safely closes the duplicate.
+
+![explorer-dedupe v1.0.0 control window](assets/screenshot-main.png)
 
 ## Status
 
-**Current phase:** Milestone 0.4 + Startup Complete (Rust + `windows-rs`).
+**Current release:** **v1.0.0** (Rust + native Windows 11 APIs).
 
-`explorer-dedup` compiles to a standalone ~252 KB native Windows 11 executable with a custom multi-resolution folder icon. By default it lives on the Windows 11 taskbar as a compact native window (and can be minimized to the taskbar or optionally run in `--tray` mode), with automatic deduplication, **Remove Duplicate Windows Now**, **Pause / Resume**, and **Start automatically with Windows (minimized)**. Windows 11 multi-tab support (Milestone 0.5) is up next.
+`explorer-dedupe` ships as a per-user Windows 11 Setup installer ([`releases/1.0.0/explorer-dedupe-setup-1.0.0.exe`](releases/1.0.0/explorer-dedupe-setup-1.0.0.exe), ~2.1 MB, no admin rights required) wrapping a ~260 KB native executable.
+
+## Features
+
+- **Automatic window & Windows 11 tab deduplication:** Watches newly opened Explorer windows and newly opened or navigated tabs via Win32 event hooks, COM (`IShellWindows`), and UI Automation (`IUIAutomation`) — zero Explorer DLL injection.
+- **Safety-first closing:** Re-verifies every duplicate immediately before closing and **never** closes a window or tab displaying a different folder (even when two different folders share the same short name).
+- **Arrange Side by Side:** Pulls all open Explorer windows (including minimized/background ones) to the front with DWM border compensation — centered at ~1/5 screen for 1 window, scaling smoothly for 2, 3, and 4+ windows.
+- **Combine into Tabs:** Merges single-tab Explorer windows into one Windows 11 tabbed window with per-tab `IShellWindows` verification before closing originals.
+- **Search Open Folders:** Live multi-term filter box; double-click or press **Enter** to restore and jump straight to any open window or background tab.
+- **Always-on-top compact bar (bottom-left):** Optional persisted mode that collapses the window into a compact bar resting just above the bottom-left of the taskbar and pops open on hover or single click.
+- **Start automatically with Windows (minimized):** Per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` toggle with no admin rights needed.
+
+## Installing & Running
+
+1. Download and run the per-user Windows 11 installer: [`releases/1.0.0/explorer-dedupe-setup-1.0.0.exe`](releases/1.0.0/explorer-dedupe-setup-1.0.0.exe) (installs to `%LOCALAPPDATA%\Programs\explorer-dedupe` without admin rights, adds Start Menu shortcuts, and uninstalls cleanly from **Settings → Apps**).
+2. Or build from source (see [Compiling](#compiling)) and launch `target\release\explorer-dedupe.exe`.
+3. Minimize the window to keep it on the taskbar, or check **Always-on-top compact bar (bottom-left; hover or click)** to dock it just above the bottom-left corner of the taskbar.
+
+### Command-Line Options
+
+You can run via `cargo run -- [OPTIONS]` during development, or invoke `explorer-dedupe.exe [OPTIONS]` from PowerShell/CMD:
+
+| Command | What It Does |
+| --- | --- |
+| `explorer-dedupe.exe` | **Taskbar window mode (default):** Runs as a lightweight native window on the Windows 11 taskbar (or compact bottom-left dock bar if enabled). |
+| `explorer-dedupe.exe --minimized` | **Start minimized:** Launches minimized on the taskbar (or directly as the compact bottom-left bar if enabled). Used by Start with Windows. |
+| `explorer-dedupe.exe --tray` | **Optional system tray mode:** Runs silently in the notification area instead of the taskbar. |
+| `explorer-dedupe.exe --dedup-now` | **One-shot cleanup:** Scans all currently open File Explorer windows and tabs, focuses one per folder, and safely closes duplicates. |
+| `explorer-dedupe.exe --dedup-now --dry-run` | **Safe preview:** Shows which duplicate windows or tabs `--dedup-now` would close without closing anything. |
+| `explorer-dedupe.exe --arrange` | **Arrange windows:** Centers 1 Explorer window comfortably, or tiles 2–3 side by side / 4+ in a smart grid. |
+| `explorer-dedupe.exe --combine-tabs` | **Combine into tabs:** Merges single-tab Explorer windows into one Windows 11 tabbed window. |
+| `explorer-dedupe.exe --list` | **Inspect open windows & tabs:** Lists every open Explorer window/tab's `HWND`, tab count, kind (`fs` / `virtual` / `unknown`), and full folder path. |
+| `explorer-dedupe.exe --watch` | **Terminal watch mode:** Runs in the terminal with live log output. Press `Ctrl+C` to stop. |
+| `explorer-dedupe.exe --help` | Shows CLI usage and options. |
 
 ## Compiling
 
@@ -16,80 +51,27 @@ When you open a folder that is already displayed in an existing File Explorer wi
 
 - Windows 11
 - [Rust toolchain](https://rustup.rs/) (`rustc` and `cargo`)
+- Optional: [Inno Setup 6](https://jrsoftware.org/isinfo.php) to build the Windows Setup installer
 
 ### Build Commands
 
-- **Debug build** (fast compile, for local testing):
-  ```powershell
-  cargo build
-  ```
-  Output: `target\debug\explorer-dedup.exe`
+```powershell
+# Run unit tests
+cargo test
 
-- **Release build** (optimized, stripped standalone `.exe`):
-  ```powershell
-  cargo build --release
-  ```
-  Output: `target\release\explorer-dedup.exe`
+# Build optimized standalone executable -> target\release\explorer-dedupe.exe
+cargo build --release
 
-- **Run unit tests:**
-  ```powershell
-  cargo test
-  ```
-
-## Running
-
-### Always-On Taskbar Mode (Default & Recommended)
-
-1. Build the release executable:
-   ```powershell
-   cargo build --release
-   ```
-2. Launch `target\release\explorer-dedup.exe` (or copy it to a permanent folder like `%LOCALAPPDATA%\explorer-dedup\` and launch it from there).
-3. It opens a compact native Windows 11 window living right on the **taskbar** (with our custom overlapping-folders icon, which you can also pin to the taskbar). Minimize the window to keep it running quietly on the taskbar. Controls inside the window:
-   - **Status** (`Active` or `Paused`) and last action feedback
-   - **Remove Duplicate Windows Now** — cleans up any currently open duplicate single-tab Explorer windows
-   - **Pause Watching / Resume Watching**
-   - **Start automatically with Windows (minimized)** — adds/removes a per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` entry launching `explorer-dedup.exe --minimized` (no admin rights needed)
-   - **Exit** (or close the window)
-
-> **Tip:** Copy `explorer-dedup.exe` to its permanent folder *before* checking **Start automatically with Windows**, since the startup entry points to the current executable path. A built-in single-instance guard prevents launching multiple copies and brings the existing window to the front if launched again.
-
-### Command-Line Options
-
-You can run via `cargo run -- [OPTIONS]` during development, or invoke `explorer-dedup.exe [OPTIONS]` from PowerShell/CMD:
-
-| Command | What It Does |
-| --- | --- |
-| `explorer-dedup.exe` | **Taskbar window mode (default):** Runs as a lightweight native window on the Windows 11 taskbar. |
-| `explorer-dedup.exe --minimized` | **Start minimized on the taskbar:** Launches directly minimized on the taskbar (used by Start with Windows). |
-| `explorer-dedup.exe --tray` | **Optional system tray mode:** Runs silently in the notification area instead of the taskbar. |
-| `explorer-dedup.exe --watch` | **Terminal watch mode:** Runs in the terminal with live log output and deduplicates newly opened duplicate Explorer windows. Press `Ctrl+C` to stop. |
-| `explorer-dedup.exe --dedup-now` | **One-shot cleanup:** Scans all **currently open** File Explorer windows, activates the kept window for each duplicate folder, and closes single-tab duplicates immediately. |
-| `explorer-dedup.exe --dedup-now --dry-run` | **Safe preview:** Shows which currently open duplicate windows `--dedup-now` would keep and close, without closing anything. |
-| `explorer-dedup.exe --list` | **Inspect open windows:** Lists every open File Explorer window's `HWND`, tab count, kind (`fs` / `virtual` / `unknown`), and resolved folder path. |
-| `explorer-dedup.exe --help` | Shows CLI usage and options. |
-
-> **Note:** Automatic watch mode leaves duplicates that were already open before startup untouched—use **Remove Duplicate Windows Now** or `--dedup-now` to clean up existing duplicates. Multi-tab Explorer windows (`TABS > 1`) are always skipped for safety until Milestone 0.5.
+# Build per-user Windows 11 Setup installer -> releases\1.0.0\explorer-dedupe-setup-1.0.0.exe
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.0.0 installer\explorer-dedupe.iss
+```
 
 ## Core Principles
 
-- Target **Windows 11** initially using native Windows APIs.
+- Target **Windows 11** using native Windows APIs.
 - No Windows system file modifications and no code injection into File Explorer.
 - Minimal external dependencies, low CPU and memory footprint.
-- **Safety first:** never close an Explorer window displaying a different folder.
-
-## Planned Milestones
-
-| Milestone | Deliverable |
-| --- | --- |
-| 0.1 | Explorer window enumeration (research + PoC) |
-| 0.2 | Folder path normalization and comparison |
-| 0.3 | Automatic duplicate detection and resolution |
-| 0.4 | System tray controls |
-| 0.5 | Windows 11 tab support, if technically feasible |
-| 0.6 | Configuration and automatic startup |
-| 0.7 | Automated testing and packaging |
-| 1.0 | Public GitHub release and GitHub Pages site |
+- **Safety first:** never close an Explorer window or tab displaying a different folder.
 
 ## Project Navigation
 
@@ -102,5 +84,7 @@ You can run via `cargo run -- [OPTIONS]` during development, or invoke `explorer
 - [research/README.md](research/README.md) — Windows API investigations and architecture comparisons.
 - [project-docs/README.md](project-docs/README.md) — Internal project documentation, specs, and testing/release notes.
 - [src/README.md](src/README.md) — Rust application source code and module layout.
-- [assets/README.md](assets/README.md) — Application icon and visual assets.
-- [releases/README.md](releases/README.md) — Versioned standalone Windows 11 release executables.
+- [assets/README.md](assets/README.md) — Application icon and live screenshots.
+- [installer/README.md](installer/README.md) — Per-user Windows 11 Inno Setup packaging script.
+- [releases/README.md](releases/README.md) — Versioned Windows 11 Setup installers, release notes, and SHA-256 checksums.
+- [docs/README.md](docs/README.md) — GitHub Pages website (`main` / `/docs`).

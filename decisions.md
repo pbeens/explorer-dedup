@@ -17,6 +17,20 @@ Curated, dated record of consequential architectural, tooling, and workflow deci
 
 ---
 
+## 2026-12-24 — Simplify Plain HTML GitHub Pages Site to Edit Directly in `docs/`
+
+- **Decision:** Keep the plain HTML/CSS/JS GitHub Pages website directly in `docs/` (with web assets in `docs/assets/`) and remove the separate `site/` folder and `scripts/publish-site.ps1` sync script.
+- **Context:** Because the site is a small single-page plain HTML/CSS/JS site (not built by Quarto or another static-site generator), maintaining a separate `site/` directory and manually running `publish-site.ps1` before every push added unnecessary friction with no build benefit.
+- **Alternatives Considered:** Keeping `site/` + `scripts/publish-site.ps1`; adding a GitHub Actions workflow to copy `site/` into Pages on push.
+- **Revisit Conditions:** Re-introduce a separate source directory if the site ever migrates to Quarto or another static-site generator that compiles/wipes `docs/`.
+
+## 2026-12-23 — Ship Releases as a Single Per-User Windows Setup Installer (Inno Setup)
+
+- **Decision:** Package and distribute `explorer-dedupe` releases as a single per-user Windows 11 Setup installer (`releases/<version>/explorer-dedupe-setup-<version>.exe` built from `installer/explorer-dedupe.iss` with Inno Setup 6), rather than offering both a setup installer and a separate portable `.exe`.
+- **Context:** A single Setup download eliminates user confusion ("portable vs. installer") and prevents breaking the **Start automatically with Windows** registry path when users run a portable `.exe` from `Downloads`. Installing per-user (`PrivilegesRequired=lowest`) into `%LOCALAPPDATA%\Programs\explorer-dedupe` requires no admin rights while providing Start Menu shortcuts and a clean uninstaller that removes the startup registry entry.
+- **Alternatives Considered:** Shipping only a portable `.exe`; shipping both a portable `.exe` and a Setup installer side-by-side.
+- **Revisit Conditions:** Revisit and add a standalone portable `.exe` release asset if users specifically request a zero-install or USB-portable distribution alongside the installer.
+
 ## 2026-12-23 — Rename Project to `explorer-dedupe` and Track Versions in `CHANGELOG.md` + `releases/`
 
 - **Decision:** Rename the project, crate, binary, window/mutex/registry identifiers, and assets to `explorer-dedupe`, maintain version history in root `CHANGELOG.md` (Keep a Changelog / SemVer), and store versioned standalone release binaries in `releases/<version>/` starting with `0.1.0`.

@@ -15,11 +15,25 @@ pub struct ExplorerEntry {
     pub identity: FolderIdentity,
 }
 
-/// Authorized deduplication action: activate `keep_hwnd`, then safely close `close_hwnd`.
+/// Whether the duplicate should be removed by closing a single-tab window (`WM_CLOSE`)
+/// or by closing an individual tab inside a multi-tab window (UI Automation `CloseButton`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseTarget {
+    SingleTabWindow,
+    TabInMultiTabWindow,
+}
+
+/// Authorized deduplication action: activate `keep_hwnd` (and select `keep_tab_hwnd`),
+/// then safely close `close_hwnd` / `close_tab_hwnd`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DedupAction {
     pub keep_hwnd: isize,
+    pub keep_tab_hwnd: isize,
+    pub keep_title: String,
     pub close_hwnd: isize,
+    pub close_tab_hwnd: isize,
+    pub close_title: String,
+    pub close_target: CloseTarget,
     pub comparison_key: String,
     pub folder_display: String,
 }
@@ -27,7 +41,7 @@ pub struct DedupAction {
 /// Reasons a detected duplicate was intentionally skipped to preserve the safety invariant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DedupSkip {
-    /// The duplicate window contains multiple tabs; sending `WM_CLOSE` would close unrelated folders.
+    /// The duplicate window contains multiple tabs and could not be closed at window level.
     MultiTabWindow {
         hwnd: isize,
         tab_count: usize,
@@ -44,11 +58,11 @@ pub fn count_tabs_per_hwnd(snapshot: &[ExplorerEntry]) -> HashMap<isize, usize> 
     counts
 }
 
-/// Evaluates whether a newly opened window (`new_hwnd`) duplicates an existing window in `snapshot`.
+/// Evaluates whether a newly opened window (`new_hwnd`) duplicates an existing window or tab in `snapshot`.
 ///
 /// Safety invariants:
 /// - Never matches `FolderIdentity::Unknown`.
-/// - Never authorizes closing a window with `tab_count != 1`.
+/// - Never authorizes sending `WM_CLOSE` to a window with `tab_count != 1`.
 /// - Never closes `keep_hwnd` or a window displaying a different folder.
 pub fn plan_dedup_for_new_window(
     snapshot: &[ExplorerEntry],
@@ -70,7 +84,8 @@ pub fn plan_dedup_for_new_window(
         None => return (None, None),
     };
 
-    // Look for an existing different window showing the same folder.
+    // Look for an existing different window (including any tab inside a multi-tab window)
+    // showing the same folder.
     let existing = snapshot
         .iter()
         .find(|e| e.hwnd != new_hwnd && e.identity.comparison_key().as_deref() == Some(key.as_str()));
@@ -95,7 +110,12 @@ pub fn plan_dedup_for_new_window(
     (
         Some(DedupAction {
             keep_hwnd: existing.hwnd,
+            keep_tab_hwnd: existing.tab_hwnd,
+            keep_title: existing.title.clone(),
             close_hwnd: new_hwnd,
+            close_tab_hwnd: new_entry.tab_hwnd,
+            close_title: new_entry.title.clone(),
+            close_target: CloseTarget::SingleTabWindow,
             comparison_key: key,
             folder_display: new_entry.identity.display_label().to_string(),
         }),
@@ -103,18 +123,19 @@ pub fn plan_dedup_for_new_window(
     )
 }
 
-/// Plans a one-shot cleanup of all currently open duplicate File Explorer windows.
+/// Plans a one-shot cleanup of all currently open duplicate File Explorer windows **and tabs**.
 ///
-/// For each folder displayed in multiple distinct `CabinetWClass` windows:
-/// - Prefers keeping a multi-tab window if one exists; otherwise keeps the first window encountered.
-/// - Schedules `WM_CLOSE` for each other single-tab window showing that folder.
-/// - Records `DedupSkip::MultiTabWindow` for any other multi-tab window (never closes it).
+/// For each folder displayed in multiple distinct `(hwnd, tab_hwnd)` entries:
+/// - Prefers keeping an entry inside a multi-tab window if one exists; otherwise keeps the first entry.
+/// - Schedules `CloseTarget::SingleTabWindow` (`WM_CLOSE`) for duplicate single-tab windows.
+/// - Schedules `CloseTarget::TabInMultiTabWindow` (UIA single-tab close) for duplicate tabs inside
+///   a multi-tab window (including duplicate tabs inside the *same* window).
 pub fn plan_dedup_all(snapshot: &[ExplorerEntry]) -> (Vec<DedupAction>, Vec<DedupSkip>) {
     let tab_counts = count_tabs_per_hwnd(snapshot);
 
-    // Group unique HWNDs by folder comparison key, preserving snapshot order.
+    // Group all resolved tab entries by folder comparison key, preserving snapshot order.
     let mut order: Vec<String> = Vec::new();
-    let mut groups: HashMap<String, (String, Vec<isize>)> = HashMap::new();
+    let mut groups: HashMap<String, Vec<&ExplorerEntry>> = HashMap::new();
 
     for entry in snapshot {
         let Some(key) = entry.identity.comparison_key() else {
@@ -123,11 +144,14 @@ pub fn plan_dedup_all(snapshot: &[ExplorerEntry]) -> (Vec<DedupAction>, Vec<Dedu
 
         let group = groups.entry(key.clone()).or_insert_with(|| {
             order.push(key.clone());
-            (entry.identity.display_label().to_string(), Vec::new())
+            Vec::new()
         });
 
-        if !group.1.contains(&entry.hwnd) {
-            group.1.push(entry.hwnd);
+        let already_in_group = group
+            .iter()
+            .any(|e| e.hwnd == entry.hwnd && e.tab_hwnd == entry.tab_hwnd);
+        if !already_in_group {
+            group.push(entry);
         }
     }
 
@@ -135,38 +159,57 @@ pub fn plan_dedup_all(snapshot: &[ExplorerEntry]) -> (Vec<DedupAction>, Vec<Dedu
     let mut skips = Vec::new();
 
     for key in order {
-        let Some((display, hwnds)) = groups.get(&key) else {
+        let Some(group) = groups.get(&key) else {
             continue;
         };
-        if hwnds.len() < 2 {
+        if group.len() < 2 {
             continue;
         }
 
-        // Prefer keeping a multi-tab window if present, else keep the first HWND.
-        let keep_hwnd = hwnds
+        // Prefer keeping an entry inside a multi-tab window if present; else keep the first entry.
+        let keep = group
             .iter()
             .copied()
-            .find(|h| tab_counts.get(h).copied().unwrap_or(0) > 1)
-            .unwrap_or(hwnds[0]);
+            .find(|e| tab_counts.get(&e.hwnd).copied().unwrap_or(0) > 1)
+            .unwrap_or(group[0]);
 
-        for &hwnd in hwnds {
-            if hwnd == keep_hwnd {
+        for &entry in group {
+            if entry.hwnd == keep.hwnd && entry.tab_hwnd == keep.tab_hwnd {
                 continue;
             }
-            let tabs = tab_counts.get(&hwnd).copied().unwrap_or(0);
+            let tabs = tab_counts.get(&entry.hwnd).copied().unwrap_or(0);
             if tabs == 1 {
                 actions.push(DedupAction {
-                    keep_hwnd,
-                    close_hwnd: hwnd,
+                    keep_hwnd: keep.hwnd,
+                    keep_tab_hwnd: keep.tab_hwnd,
+                    keep_title: keep.title.clone(),
+                    close_hwnd: entry.hwnd,
+                    close_tab_hwnd: entry.tab_hwnd,
+                    close_title: entry.title.clone(),
+                    close_target: CloseTarget::SingleTabWindow,
                     comparison_key: key.clone(),
-                    folder_display: display.clone(),
+                    folder_display: entry.identity.display_label().to_string(),
                 });
             } else if tabs > 1 {
-                skips.push(DedupSkip::MultiTabWindow {
-                    hwnd,
-                    tab_count: tabs,
-                    folder_display: display.clone(),
-                });
+                if entry.tab_hwnd != 0 {
+                    actions.push(DedupAction {
+                        keep_hwnd: keep.hwnd,
+                        keep_tab_hwnd: keep.tab_hwnd,
+                        keep_title: keep.title.clone(),
+                        close_hwnd: entry.hwnd,
+                        close_tab_hwnd: entry.tab_hwnd,
+                        close_title: entry.title.clone(),
+                        close_target: CloseTarget::TabInMultiTabWindow,
+                        comparison_key: key.clone(),
+                        folder_display: entry.identity.display_label().to_string(),
+                    });
+                } else {
+                    skips.push(DedupSkip::MultiTabWindow {
+                        hwnd: entry.hwnd,
+                        tab_count: tabs,
+                        folder_display: entry.identity.display_label().to_string(),
+                    });
+                }
             }
         }
     }
@@ -201,7 +244,9 @@ mod tests {
         assert!(skip.is_none());
         let action = action.expect("expected dedup action");
         assert_eq!(action.keep_hwnd, 100);
+        assert_eq!(action.keep_tab_hwnd, 1001);
         assert_eq!(action.close_hwnd, 200);
+        assert_eq!(action.close_target, CloseTarget::SingleTabWindow);
     }
 
     #[test]
@@ -217,7 +262,7 @@ mod tests {
     }
 
     #[test]
-    fn never_closes_multi_tab_duplicate_window() {
+    fn never_closes_multi_tab_duplicate_window_with_wm_close() {
         let snapshot = vec![
             fs_entry(100, 1001, "D:\\Pictures"),
             fs_entry(200, 2001, "D:\\Pictures"),
@@ -275,8 +320,29 @@ mod tests {
         assert!(skips.is_empty());
         assert_eq!(actions.len(), 2);
         assert_eq!(actions[0].keep_hwnd, 200);
+        assert_eq!(actions[0].keep_tab_hwnd, 2001);
         assert_eq!(actions[0].close_hwnd, 100);
+        assert_eq!(actions[0].close_target, CloseTarget::SingleTabWindow);
         assert_eq!(actions[1].keep_hwnd, 200);
         assert_eq!(actions[1].close_hwnd, 300);
+        assert_eq!(actions[1].close_target, CloseTarget::SingleTabWindow);
+    }
+
+    #[test]
+    fn dedup_all_closes_duplicate_tabs_within_same_multi_tab_window() {
+        let snapshot = vec![
+            fs_entry(200, 2001, "D:\\Pictures"),
+            fs_entry(200, 2002, "D:\\Docs"),
+            fs_entry(200, 2003, "D:\\Pictures"),
+        ];
+
+        let (actions, skips) = plan_dedup_all(&snapshot);
+        assert!(skips.is_empty());
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].keep_hwnd, 200);
+        assert_eq!(actions[0].keep_tab_hwnd, 2001);
+        assert_eq!(actions[0].close_hwnd, 200);
+        assert_eq!(actions[0].close_tab_hwnd, 2003);
+        assert_eq!(actions[0].close_target, CloseTarget::TabInMultiTabWindow);
     }
 }

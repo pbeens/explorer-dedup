@@ -2,9 +2,11 @@
 
 mod dedup;
 mod explorer;
+mod layout;
 mod normalize;
 mod startup;
 mod tray;
+mod uia_tabs;
 mod window;
 
 use std::env;
@@ -13,13 +15,16 @@ use std::process;
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 
 use crate::dedup::count_tabs_per_hwnd;
-use crate::explorer::{dedup_all_now, enumerate_explorer_windows, run_watch_loop, ComGuard};
+use crate::explorer::{
+    arrange_windows_side_by_side, combine_windows_into_tabs, dedup_all_now,
+    enumerate_explorer_windows, run_watch_loop, ComGuard,
+};
 use crate::tray::run_tray_loop;
 use crate::window::run_taskbar_window;
 
 fn print_usage() {
     println!(
-        "explorer-dedupe 0.1.0 — Prevent duplicate Windows 11 File Explorer windows\n\
+        "explorer-dedupe {} — Prevent duplicate Windows 11 File Explorer windows\n\
          \n\
          USAGE:\n\
            explorer-dedupe [MODE]\n\
@@ -32,7 +37,10 @@ fn print_usage() {
            --list                 List open File Explorer windows, tab counts, and normalized paths\n\
            --dedup-now            Close existing duplicate single-tab Explorer windows once\n\
            --dedup-now --dry-run  Preview which duplicate windows would be closed without closing them\n\
-           --help, -h             Show this help message"
+           --arrange              Arrange open File Explorer windows side by side\n\
+           --combine-tabs         Combine single-tab File Explorer windows into one tabbed window\n\
+           --help, -h             Show this help message",
+        env!("CARGO_PKG_VERSION")
     );
 }
 
@@ -107,6 +115,17 @@ fn main() {
             if !dry_run && summary.closed == 0 && summary.skipped_multi_tab == 0 {
                 println!("No duplicate File Explorer windows found.");
             }
+        })
+    } else if args.iter().any(|a| a == "--arrange") {
+        arrange_windows_side_by_side(0).map(|count| {
+            println!("Arranged {count} File Explorer window(s) side by side.");
+        })
+    } else if args.iter().any(|a| a == "--combine-tabs") {
+        combine_windows_into_tabs().map(|s| {
+            println!(
+                "Combined {} window(s) into tabs (deduplicated: {}, skipped multi-tab: {}, failed: {}).",
+                s.combined, s.deduplicated, s.skipped_multi_tab, s.skipped_failed
+            );
         })
     } else if args.iter().any(|a| a == "--watch") {
         run_watch_loop()
